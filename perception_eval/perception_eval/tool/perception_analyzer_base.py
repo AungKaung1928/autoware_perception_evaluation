@@ -39,6 +39,7 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
 import numpy as np
 import pandas as pd
+from perception_eval.common.label import CommonLabel
 from perception_eval.common.label import LabelType
 from perception_eval.common.object import DynamicObject
 from perception_eval.common.schema import FrameID
@@ -278,7 +279,10 @@ class PerceptionAnalyzerBase(ABC):
             int: The number of ground truths.
         """
         df_ = self.get_ground_truth(df=df, **kwargs)
-        return len(df_)
+        # The GT paired with a FP estimation is also listed as FN, so it must not be counted twice.
+        # A GT labeled as FP (FP validation) is the exception, it is only listed in the pair.
+        is_duplicated = (df_["status"] == "FP") & (df_["label"] != str(CommonLabel.FP))
+        return len(df_) - int(is_duplicated.sum())
 
     def get_num_estimation(self, df: Optional[pd.DataFrame] = None, **kwargs) -> int:
         """Returns the number of estimations.
