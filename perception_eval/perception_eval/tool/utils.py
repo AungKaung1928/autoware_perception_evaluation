@@ -327,18 +327,24 @@ def extract_area_results(
         area = [area]
 
     for frame_result in out_frame_results:
-        out_object_results: List[DynamicObjectWithPerceptionResult] = []
         out_ground_truths: List[DynamicObject] = []
         transforms = frame_result.frame_ground_truth.transforms
-        for object_result in frame_result.object_results:
-            object_result_area: int = get_area_idx(
-                object_result,
-                upper_rights,
-                bottom_lefts,
-                transforms,
-            )
-            if object_result_area in area:
-                out_object_results.append(object_result)
+        # NOTE: `object_results` is None for the detection task, which only has `nuscene_object_results`.
+        if frame_result.object_results is not None:
+            frame_result.object_results = [
+                object_result
+                for object_result in frame_result.object_results
+                if get_area_idx(object_result, upper_rights, bottom_lefts, transforms) in area
+            ]
+        if frame_result.nuscene_object_results is not None:
+            for label_result in frame_result.nuscene_object_results.values():
+                for threshold_result in label_result.values():
+                    for threshold, object_results in threshold_result.items():
+                        threshold_result[threshold] = [
+                            object_result
+                            for object_result in object_results
+                            if get_area_idx(object_result, upper_rights, bottom_lefts, transforms) in area
+                        ]
         for ground_truth in frame_result.frame_ground_truth.objects:
             ground_truth_area: int = get_area_idx(
                 ground_truth,
@@ -349,7 +355,6 @@ def extract_area_results(
             if ground_truth_area in area:
                 out_ground_truths.append(ground_truth)
 
-        frame_result.object_results = out_object_results
         frame_result.frame_ground_truth.objects = out_ground_truths
 
     return out_frame_results

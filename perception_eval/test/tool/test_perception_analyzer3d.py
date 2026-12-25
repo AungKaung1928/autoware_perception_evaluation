@@ -95,3 +95,80 @@
 #         Test to box plot for each column.
 #         """
 #         self.analyzer.box_plot(columns)
+
+import tempfile
+from test.util.dummy_object import make_dummy_data
+import unittest
+
+from perception_eval.common.dataset import FrameGroundTruth
+from perception_eval.common.schema import FrameID
+from perception_eval.common.transform import HomogeneousMatrix
+from perception_eval.config import PerceptionEvaluationConfig
+from perception_eval.evaluation.result.perception_frame_config import CriticalObjectFilterConfig
+from perception_eval.evaluation.result.perception_frame_config import PerceptionPassFailConfig
+from perception_eval.manager import PerceptionEvaluationManager
+from perception_eval.tool import PerceptionAnalyzer3D
+from perception_eval.util.debug import get_objects_with_difference
+from pyquaternion import Quaternion
+
+
+class TestPerceptionAnalyzer3DArea(unittest.TestCase):
+    target_labels = ["car", "bicycle", "pedestrian", "motorbike"]
+
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmpdir.cleanup()
+
+    def test_summarize_score_by_area(self):
+        """The score of an area must be calculated only with the objects in the area.
+
+        The evaluation range is 15m, so with 3 areas the borders are at x=5 and x=-5.
+        4 GTs are around the ego (area 1) and detected, 4 GTs are 10m ahead (area 0) and not detected.
+        """
+        config = PerceptionEvaluationConfig(
+            dataset_paths=[self.tmpdir.name],
+            frame_id="base_link",
+            result_root_directory=self.tmpdir.name,
+            evaluation_config_dict={
+                "evaluation_task": "detection",
+                "target_labels": self.target_labels,
+                "max_x_position": 15.0,
+                "max_y_position": 15.0,
+                "center_distance_thresholds": [[1.0, 1.0, 1.0, 1.0]],
+                "plane_distance_thresholds": [[1.0, 1.0, 1.0, 1.0]],
+                "min_point_numbers": [0, 0, 0, 0],
+                "label_prefix": "autoware",
+            },
+            load_raw_data=False,
+        )
+        manager = PerceptionEvaluationManager(config, load_ground_truth=False)
+        _, near_objects = make_dummy_data()
+        far_objects = get_objects_with_difference(near_objects, (10.0, 0.0, 0.0), 0.0)
+        estimated_objects = get_objects_with_difference(near_objects, (0.0, 0.0, 0.0), 0.0)
+        ego2map = HomogeneousMatrix((0.0, 0.0, 0.0), Quaternion(), src=FrameID.BASE_LINK, dst=FrameID.MAP)
+        frame_ground_truth = FrameGroundTruth(
+            unix_time=100, frame_name="0", objects=near_objects + far_objects, transforms=[ego2map]
+        )
+        manager.add_frame_result(
+            100,
+            frame_ground_truth,
+            estimated_objects,
+            CriticalObjectFilterConfig(
+                evaluator_config=config,
+                target_labels=self.target_labels,
+                max_x_position_list=[15.0] * 4,
+                max_y_position_list=[15.0] * 4,
+            ),
+            PerceptionPassFailConfig(
+                evaluator_config=config, target_labels=self.target_labels, matching_threshold_list=[1.0] * 4
+            ),
+        )
+        analyzer = PerceptionAnalyzer3D(config, num_area_division=3)
+        analyzer.add(manager.frame_results)
+
+        column = "AP(Center Distance)"
+        self.assertLess(analyzer.summarize_score().loc["ALL", column], 1.0)
+        self.assertAlmostEqual(analyzer.summarize_score(area=1).loc["ALL", column], 1.0)
+        self.assertAlmostEqual(analyzer.summarize_score(area=0).loc["ALL", column], 0.0)
