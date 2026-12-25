@@ -110,9 +110,10 @@ class _MetricsConfigBase(ABC):
         target_labels = []
         for label in data["target_labels"]:
             label_type = label["label_type"]
-            if label_type == AutowareLabel.LABEL_TYPE:
+            # `LABEL_TYPE` is an enum member; accept both the member and its string value.
+            if label_type in (AutowareLabel.LABEL_TYPE, AutowareLabel.LABEL_TYPE.value):
                 label_class = AutowareLabel
-            elif label_type == TrafficLightLabel.LABEL_TYPE:
+            elif label_type in (TrafficLightLabel.LABEL_TYPE, TrafficLightLabel.LABEL_TYPE.value):
                 label_class = TrafficLightLabel
             else:
                 raise ValueError(f"Invalid label type: {label_type}")
