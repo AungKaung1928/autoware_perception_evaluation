@@ -20,6 +20,7 @@ computing every pair, and the bound must never exceed the real value."""
 from __future__ import annotations
 
 import math
+from test.util.dummy_object import make_dummy_data2d
 from typing import List
 from typing import Tuple
 
@@ -34,6 +35,7 @@ from perception_eval.common.shape import ShapeType
 from perception_eval.evaluation.matching import CenterDistanceBEVMatching
 from perception_eval.evaluation.matching import CenterDistanceMatching
 from perception_eval.evaluation.matching import MatchingLabelPolicy
+from perception_eval.evaluation.matching import MatchingMode
 from perception_eval.evaluation.matching import PlaneDistanceMatching
 from perception_eval.evaluation.metrics.metrics_score_config import MetricsScoreConfig
 import perception_eval.evaluation.result.object_result_matching as matching_module
@@ -169,3 +171,28 @@ def test_placeholder_never_wins() -> None:
     assert not placeholder.is_better_than(1e9)
     real = PlaneDistanceMatching(estimates[0], ground_truths[0])
     assert real.is_better_than(placeholder.value)
+
+
+def test_2d_objects_are_left_to_the_full_computation() -> None:
+    """2D objects have no 3D position, their center distance is measured between the ROI centers."""
+    estimates, ground_truths = make_dummy_data2d()
+    bound = matching_module._distance_lower_bound(estimates, ground_truths, CenterDistanceMatching, max_threshold=100.0)
+    assert bound is None
+
+    matcher = NuscenesObjectMatcher(
+        evaluation_task=EvaluationTask.DETECTION2D,
+        metrics_config=MetricsScoreConfig(
+            evaluation_task="detection2d",
+            target_labels=[AutowareLabel.CAR, AutowareLabel.BICYCLE, AutowareLabel.PEDESTRIAN, AutowareLabel.MOTORBIKE],
+            center_distance_thresholds=[100.0],
+        ),
+    )
+    results = _pairs(matcher.match(estimates, ground_truths))
+    # the first car is on its ground truth, the second car is 141px away from it
+    assert results[(MatchingMode.CENTERDISTANCE, AutowareLabel.CAR, 100.0)] == [
+        (estimates[0].uuid, ground_truths[0].uuid),
+        (estimates[2].uuid, None),
+    ]
+    assert results[(MatchingMode.CENTERDISTANCE, AutowareLabel.BICYCLE, 100.0)] == [
+        (estimates[1].uuid, ground_truths[1].uuid)
+    ]

@@ -805,10 +805,13 @@ def _distance_lower_bound(
       radius ``r`` (see ``PlaneDistanceMatching.bev_radius``) around its object's center, so two corners are at least as far apart
       as the two circles are (``center distance - r_est - r_gt``), and so is the RMS of such distances.
 
-    IoU modes, objects in different frames and POLYGON ground truths (for which the plane distance raises)
+    IoU modes, objects in different frames, POLYGON ground truths (for which the plane distance raises)
+    and 2D objects (they have no 3D position, their center distance is measured between the ROI centers)
     are left to the full computation.
     """
     if max_threshold is None or not estimated_objects or not ground_truth_objects:
+        return None
+    if any(isinstance(obj, DynamicObject2D) for obj in [*estimated_objects, *ground_truth_objects]):
         return None
     mode = getattr(matching_method_module, "mode", None)
     if mode not in _CENTER_DISTANCE_MODES and mode is not MatchingMode.PLANEDISTANCE:
