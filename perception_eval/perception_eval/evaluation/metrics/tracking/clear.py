@@ -176,11 +176,13 @@ class CLEAR(_TrackingMetricsBase):
             # Assign previous results if same matching pair has
             # to get label threshold, use GT label basically,
             # but use EST label if GT is FP validation
+            # or the label of GT is not the target of this metrics (the result is divided by the label of EST)
             semantic_label = (
                 cur_obj_result.estimated_object.semantic_label
                 if (
                     cur_obj_result.ground_truth_object is None
                     or cur_obj_result.ground_truth_object.semantic_label.is_fp()
+                    or cur_obj_result.ground_truth_object.semantic_label.label not in self.target_labels
                 )
                 else cur_obj_result.ground_truth_object.semantic_label
             )

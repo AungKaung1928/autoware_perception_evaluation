@@ -24,6 +24,7 @@ import unittest
 from perception_eval.common import DynamicObject
 from perception_eval.common.evaluation_task import EvaluationTask
 from perception_eval.common.label import AutowareLabel
+from perception_eval.common.label import Label
 from perception_eval.evaluation.matching.object_matching import MatchingMode
 from perception_eval.evaluation.matching.objects_filter import divide_objects
 from perception_eval.evaluation.matching.objects_filter import divide_objects_to_num
@@ -73,13 +74,13 @@ class TestTrackingMetricsScore(unittest.TestCase):
             #               TP: 2.0, FP: 1.0, FN: 1.0, IDsw = 0.0
             # -> current    : ((Est[0], GT[0]), (Est[1], GT[1]), (Est[2], GT[2]))
             #               TP: 2.0, FP: 1.0, FN: 1.0, IDsw = 0.0
-            #               MOTA=1.0 - (1.0 + 1.0) / 4 = 0.5, MOTP=(0.0/1.0+0.0/1.0)=0.0, IDsw=0.0
+            #               MOTA=(2.0 - 1.0) / 4 = 0.25, MOTP=(0.0/1.0+0.0/1.0)=0.0, IDsw=0.0
             (
                 # prev: (trans est, trans gt)
                 DiffTranslation((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
                 # cur: (trans est, trans gt)
                 DiffTranslation((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
-                0.5,
+                0.25,
                 0.0,
                 0,
             ),
@@ -88,11 +89,11 @@ class TestTrackingMetricsScore(unittest.TestCase):
             #               TP: 1.0, FP: 2.0, FN: 2.0, IDsw = 0.0
             # -> current    : ((Est[0], GT[0]), (Est[1], GT[1]), (Est[2], GT[2]))
             #               TP: 2.0, FP: 1.0, FN: 1.0, IDsw = 0.0
-            #               MOTA=1.0 - (1.0 + 1.0) / 4 = 0.5, MOTP=(0.0/1.0+0.0/1.0)=0.0, IDsw=0.0
+            #               MOTA=(2.0 - 1.0) / 4 = 0.25, MOTP=(0.0/1.0+0.0/1.0)=0.0, IDsw=0.0
             (
                 DiffTranslation((0.0, 0.0, 0.0), (0.5, 2.0, 0.0)),
                 DiffTranslation((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
-                0.5,
+                0.25,
                 0.0,
                 0,
             ),
@@ -101,11 +102,11 @@ class TestTrackingMetricsScore(unittest.TestCase):
             #               TP: 1.0, FP: 2.0, FN: 2.0, IDsw = 0.0
             # -> current    : ((Est[0], GT[0]), (Est[1], GT[1]), (Est[2], GT[2]))
             #               TP: 2.0, FP: 1.0, FN: 1.0, IDsw = 0.0
-            #               MOTA=1.0 - (1.0 + 1.0) / 4 = 0.5, MOTP=(0.25 + 0.25) / 2, IDsw=0.0
+            #               MOTA=(2.0 - 1.0) / 4 = 0.25, MOTP=(0.25 + 0.25) / 2, IDsw=0.0
             (
                 DiffTranslation((1.0, 0.0, 0.0), (0.2, 0, 0.0)),
                 DiffTranslation((0.25, 0.0, 0.0), (0.0, 0.0, 0.0)),
-                0.5,
+                0.25,
                 0.25,
                 0,
             ),
@@ -217,7 +218,8 @@ class TestTrackingMetricsScore(unittest.TestCase):
                 DiffTranslation((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
                 DiffTranslation((1.0, 0.0, 0.0), (1.0, 0.0, 0.0)),
                 (
-                    AnswerCLEAR(1, 1.0, 0.0, 0, 0.0, 1.0, 0.0),
+                    # Est[2] (CAR) is matched with GT[2] (PEDESTRIAN), which is FP for CAR
+                    AnswerCLEAR(1, 1.0, 1.0, 0, 0.0, 0.0, 0.0),
                     AnswerCLEAR(1, 1.0, 0.0, 0, 0.0, 1.0, 0.0),
                     AnswerCLEAR(1, 0.0, 0.0, 0, 0.0, 0.0, float("inf")),
                     AnswerCLEAR(1, 0.0, 0.0, 0, 0.0, 0.0, float("inf")),
@@ -341,7 +343,8 @@ class TestTrackingMetricsScore(unittest.TestCase):
                 DiffYaw(60.0, 0.0, deg2rad=True),
                 DiffYaw(0.0, 45.0, deg2rad=True),
                 (
-                    AnswerCLEAR(1, 1.0, 0.0, 0, 0.0, 1.0, 0.0),
+                    # Est[2] (CAR) is matched with GT[2] (PEDESTRIAN), which is FP for CAR
+                    AnswerCLEAR(1, 1.0, 1.0, 0, 0.0, 0.0, 0.0),
                     AnswerCLEAR(1, 1.0, 0.0, 0, 0.0, 1.0, 0.0),
                     AnswerCLEAR(1, 0.0, 0.0, 0, 0.0, 0.0, float("inf")),
                     AnswerCLEAR(1, 0.0, 0.0, 0, 0.0, 0.0, float("inf")),
@@ -444,3 +447,38 @@ class TestTrackingMetricsScore(unittest.TestCase):
                         ans_clear_,
                         f"\n[{n+1}]\noutput={str(out_clear_)}\nanswer={str(ans_clear_)}",
                     )
+
+    def test_fp_matched_with_ground_truth_of_other_label(self):
+        """An estimation matched with a GT of another label is FP for the label of the estimation.
+
+        The pedestrian is estimated on the spot but labeled as car, in the previous and the current frame.
+        """
+        object_results_dict = {label: [] for label in self.target_labels}
+        for _ in range(2):
+            estimated_objects: List[DynamicObject] = get_objects_with_difference(
+                ground_truth_objects=self.dummy_ground_truth_objects,
+                diff_distance=(0.0, 0.0, 0.0),
+                diff_yaw=0.0,
+            )
+            estimated_objects[2].semantic_label = Label(AutowareLabel.CAR, "car", [])
+            object_results: List[DynamicObjectWithPerceptionResult] = get_object_results(
+                evaluation_task=self.evaluation_task,
+                estimated_objects=estimated_objects,
+                ground_truth_objects=self.dummy_ground_truth_objects,
+            )
+            for label, results in divide_objects(object_results, self.target_labels).items():
+                object_results_dict[label].append(results)
+
+        tracking_score: TrackingMetricsScore = TrackingMetricsScore(
+            object_results_dict=object_results_dict,
+            num_ground_truth_dict=divide_objects_to_num(self.dummy_ground_truth_objects, self.target_labels),
+            target_labels=self.target_labels,
+            matching_mode=MatchingMode.CENTERDISTANCE,
+            matching_threshold_list=[0.5, 0.5, 0.5, 0.5],
+        )
+
+        car_clear = tracking_score.clears[0]
+        self.assertEqual(car_clear.objects_results_num, 2)
+        self.assertEqual(car_clear.tp, 1.0)
+        self.assertEqual(car_clear.fp, 1.0)
+        self.assertEqual(car_clear.mota, 0.0)
