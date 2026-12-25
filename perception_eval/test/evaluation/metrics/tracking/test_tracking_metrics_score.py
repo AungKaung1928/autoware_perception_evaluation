@@ -25,6 +25,7 @@ from perception_eval.common import DynamicObject
 from perception_eval.common.evaluation_task import EvaluationTask
 from perception_eval.common.label import AutowareLabel
 from perception_eval.common.label import Label
+from perception_eval.evaluation.matching import MatchingLabelPolicy
 from perception_eval.evaluation.matching.object_matching import MatchingMode
 from perception_eval.evaluation.matching.objects_filter import divide_objects
 from perception_eval.evaluation.matching.objects_filter import divide_objects_to_num
@@ -482,3 +483,38 @@ class TestTrackingMetricsScore(unittest.TestCase):
         self.assertEqual(car_clear.tp, 1.0)
         self.assertEqual(car_clear.fp, 1.0)
         self.assertEqual(car_clear.mota, 0.0)
+
+    def test_pair_of_other_label_allowed_by_policy_is_not_scored_twice(self):
+        """With ALLOW_ANY the pair (EST car, GT pedestrian) is correct, so it must not be FP for car.
+
+        It must not be TP for car either, because the GT is not counted in the ground truths of car.
+        """
+        object_results_dict = {label: [] for label in self.target_labels}
+        for _ in range(2):
+            estimated_objects: List[DynamicObject] = get_objects_with_difference(
+                ground_truth_objects=self.dummy_ground_truth_objects,
+                diff_distance=(0.0, 0.0, 0.0),
+                diff_yaw=0.0,
+            )
+            estimated_objects[2].semantic_label = Label(AutowareLabel.CAR, "car", [])
+            object_results: List[DynamicObjectWithPerceptionResult] = get_object_results(
+                evaluation_task=self.evaluation_task,
+                estimated_objects=estimated_objects,
+                ground_truth_objects=self.dummy_ground_truth_objects,
+                matching_label_policy=MatchingLabelPolicy.ALLOW_ANY,
+            )
+            for label, results in divide_objects(object_results, self.target_labels).items():
+                object_results_dict[label].append(results)
+
+        tracking_score: TrackingMetricsScore = TrackingMetricsScore(
+            object_results_dict=object_results_dict,
+            num_ground_truth_dict=divide_objects_to_num(self.dummy_ground_truth_objects, self.target_labels),
+            target_labels=self.target_labels,
+            matching_mode=MatchingMode.CENTERDISTANCE,
+            matching_threshold_list=[0.5, 0.5, 0.5, 0.5],
+        )
+
+        car_clear = tracking_score.clears[0]
+        self.assertEqual(car_clear.tp, 1.0)
+        self.assertEqual(car_clear.fp, 0.0)
+        self.assertEqual(car_clear.mota, 1.0)
